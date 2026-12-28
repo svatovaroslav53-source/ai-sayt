@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мой сайт — Регистрация</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'Segoe UI', Tahoma, sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+  }
+
+  .card {
+    background: #fff;
+    width: 100%;
+    max-width: 400px;
+    border-radius: 16px;
+    box-shadow: 0 20px 60px rgba(0,0,0,.3);
+    padding: 40px 32px;
+    animation: fadeIn .4s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .card h1 {
+    font-size: 24px;
+    color: #333;
+    text-align: center;
+    margin-bottom: 8px;
+  }
+
+  .card .subtitle {
+    text-align: center;
+    color: #888;
+    font-size: 14px;
+    margin-bottom: 24px;
+  }
+
+  .form-group { margin-bottom: 16px; }
+
+  .form-group label {
+    display: block;
+    font-size: 13px;
+    color: #555;
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+
+  .form-group input {
+    width: 100%;
+    padding: 12px 14px;
+    border: 2px solid #e0e0e0;
+    border-radius: 8px;
+    font-size: 15px;
+    transition: border-color .2s;
+    outline: none;
+  }
+
+  .form-group input:focus { border-color: #667eea; }
+
+  .form-group input.error { border-color: #e74c3c; }
+
+  .error-msg {
+    color: #e74c3c;
+    font-size: 12px;
+    margin-top: 4px;
+    display: none;
+  }
+
+  .error-msg.visible { display: block; }
+
+  .btn {
+    width: 100%;
+    padding: 13px;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .2s, transform .1s;
+  }
+
+  .btn:hover { opacity: .9; }
+  .btn:active { transform: scale(.98); }
+
+  .switch {
+    text-align: center;
+    margin-top: 20px;
+    font-size: 14px;
+    color: #666;
+  }
+
+  .switch a {
+    color: #667eea;
+    text-decoration: none;
+    font-weight: 600;
+  }
+
+  .switch a:hover { text-decoration: underline; }
+
+  .success-msg {
+    background: #e8f8f0;
+    color: #27ae60;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 14px;
+    margin-bottom: 16px;
+    display: none;
+  }
+
+  .success-msg.visible { display: block; }
+
+  /* Экран после входа */
+  #profileScreen { display: none; text-align: center; }
+  #profileScreen .avatar {
+    width: 80px; height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #667eea, #764ba2);
+    color: #fff;
+    font-size: 32px;
+    line-height: 80px;
+    margin: 0 auto 16px;
+  }
+  .btn-secondary {
+    background: #f0f0f0;
+    color: #333;
+  }
+</style>
+</head>
+<body>
+
+<!-- Экран авторизации -->
+<div class="card" id="authScreen">
+  <!-- Форма регистрации -->
+  <div id="registerForm">
+    <h1>Создать аккаунт</h1>
+    <p class="subtitle">Заполните форму, чтобы зарегистрироваться</p>
+
+    <div class="success-msg" id="registerSuccess">Аккаунт создан! Теперь можно войти.</div>
+
+    <form novalidate>
+      <div class="form-group">
+        <label for="regName">Имя</label>
+        <input type="text" id="regName" placeholder="Иван Петров" autocomplete="name">
+        <div class="error-msg" id="nameError">Введите имя (минимум 2 символа)</div>
+      </div>
+
+      <div class="form-group">
+        <label for="regEmail">Email</label>
+        <input type="email" id="regEmail" placeholder="you@example.com" autocomplete="email">
+        <div class="error-msg" id="emailError">Введите корректный email</div>
+      </div>
+
+      <div class="form-group">
+        <label for="regPassword">Пароль</label>
+        <input type="password" id="regPassword" placeholder="Минимум 6 символов" autocomplete="new-password">
+        <div class="error-msg" id="passwordError">Пароль должен быть не короче 6 символов</div>
+      </div>
+
+      <div class="form-group">
+        <label for="regPassword2">Повторите пароль</label>
+        <input type="password" id="regPassword2" placeholder="Ещё раз пароль" autocomplete="new-password">
+        <div class="error-msg" id="password2Error">Пароли не совпадают</div>
+      </div>
+
+      <button type="submit" class="btn">Зарегистрироваться</button>
+    </form>
+
+    <p class="switch">Уже есть аккаунт? <a href="#" id="showLogin">Войти</a></p>
+  </div>
+
+  <!-- Форма входа -->
+  <div id="loginForm" style="display:none">
+    <h1>Вход</h1>
+    <p class="subtitle">Введите данные вашего аккаунта</p>
+
+    <div class="success-msg" id="loginSuccess">Вы вошли!</div>
+    <div class="success-msg" id="loginError" style="background:#fdecea;color:#e74c3c;">Неверный email или пароль</div>
+
+    <form novalidate>
+      <div class="form-group">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" placeholder="you@example.com" autocomplete="email">
+      </div>
+
+      <div class="form-group">
+        <label for="loginPassword">Пароль</label>
+        <input type="password" id="loginPassword" placeholder="Ваш пароль" autocomplete="current-password">
+      </div>
+
+      <button type="submit" class="btn">Войти</button>
+    </form>
+
+    <p class="switch">Нет аккаунта? <a href="#" id="showRegister">Зарегистрироваться</a></p>
+  </div>
+
+  <!-- Профиль после входа -->
+  <div id="profileScreen">
+    <div class="avatar" id="avatar">И</div>
+    <h1 id="profileName">Иван Петров</h1>
+    <p class="subtitle" id="profileEmail">you@example.com</p>
+    <button class="btn btn-secondary" id="logoutBtn">Выйти</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  // Ключ хранилища: здесь хранятся все зарегистрированные пользователи
+  var USERS_KEY = 'site_users';
+  var SESSION_KEY = 'site_session';
+
+  function getUsers() {
+    try {
+      return JSON.parse(localStorage.getItem(USERS_KEY)) || [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveUsers(users) {
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  }
+
+  // Показ/скрытие сообщений
+  function showError(id, show) {
+    var el = document.getElementById(id);
+    el.classList.toggle('visible', show);
+  }
+
+  function showBanner(id, show) {
+    document.getElementById(id).classList.toggle('visible', show);
+  }
+
+  function setFieldError(inputId, errorId, hasError) {
+    document.getElementById(inputId).classList.toggle('error', hasError);
+    showError(errorId, hasError);
+  }
+
+  // Валидация email простым регулярным выражением
+  function isValidEmail(email) {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
+  // Переключение форм
+  function switchForm(toRegister) {
+    document.getElementById('registerForm').style.display = toRegister ? 'block' : 'none';
+    document.getElementById('loginForm').style.display = toRegister ? 'none' : 'block';
+    document.getElementById('profileScreen').style.display = 'none';
+    showBanner('registerSuccess', false);
+    showBanner('loginSuccess', false);
+    showBanner('loginError', false);
+  }
+
+  // Экран профиля после входа
+  function showProfile(user) {
+    sessionStorage.setItem(SESSION_KEY, user.email);
+    document.getElementById('registerForm').style.display = 'none';
+    document.getElementById('loginForm').style.display = 'none';
+    document.getElementById('profileScreen').style.display = 'block';
+    document.getElementById('profileName').textContent = user.name;
+    document.getElementById('profileEmail').textContent = user.email;
+    document.getElementById('avatar').textContent = user.name.charAt(0).toUpperCase();
+  }
+
+  // При загрузке: если сессия активна — сразу показать профиль
+  var sessionEmail = sessionStorage.getItem(SESSION_KEY);
+  if (sessionEmail) {
+    var existing = getUsers().find(function (u) { return u.email === sessionEmail; });
+    if (existing) showProfile(existing);
+  }
+
+  // Регистрация
+  document.querySelector('#registerForm form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    showBanner('registerSuccess', false);
+
+    var name = document.getElementById('regName').value.trim();
+    var email = document.getElementById('regEmail').value.trim().toLowerCase();
+    var password = document.getElementById('regPassword').value;
+    var password2 = document.getElementById('regPassword2').value;
+
+    var nameOk = name.length >= 2;
+    var emailOk = isValidEmail(email);
+    var passOk = password.length >= 6;
+    var matchOk = password === password2 && password2.length > 0;
+
+    setFieldError('regName', 'nameError', !nameOk);
+    setFieldError('regEmail', 'emailError', !emailOk);
+    setFieldError('regPassword', 'passwordError', !passOk);
+    setFieldError('regPassword2', 'password2Error', !matchOk);
+
+    if (!nameOk || !emailOk || !passOk || !matchOk) return;
+
+    var users = getUsers();
+    var duplicate = users.some(function (u) { return u.email === email; });
+    if (duplicate) {
+      setFieldError('regEmail', 'emailError', true);
+      document.getElementById('emailError').textContent = 'Пользователь с таким email уже существует';
+      return;
+    }
+
+    // В реальном проекте пароль хэшируется на сервере — это только учебный пример
+    users.push({ name: name, email: email, password: btoa(password), createdAt: new Date().toISOString() });
+    saveUsers(users);
+
+    showBanner('registerSuccess', true);
+    this.reset();
+  });
+
+  // Вход
+  document.querySelector('#loginForm form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    showBanner('loginSuccess', false);
+    showBanner('loginError', false);
+
+    var email = document.getElementById('loginEmail').value.trim().toLowerCase();
+    var password = document.getElementById('loginPassword').value;
+
+    var user = getUsers().find(function (u) { return u.email === email; });
+    if (!user || atob(user.password) !== password) {
+      showBanner('loginError', true);
+      return;
+    }
+
+    showProfile(user);
+    this.reset();
+  });
+
+  document.getElementById('showLogin').addEventListener('click', function (e) {
+    e.preventDefault();
+    switchForm(false);
+  });
+
+  document.getElementById('showRegister').addEventListener('click', function (e) {
+    e.preventDefault();
+    switchForm(true);
+  });
+
+  document.getElementById('logoutBtn').addEventListener('click', function () {
+    sessionStorage.removeItem(SESSION_KEY);
+    switchForm(true);
+  });
+})();
+</script>
+
+</body>
+</html>
