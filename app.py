@@ -1,17 +1,18 @@
 from flask import Flask, request, jsonify, render_template, session
-from auth import auth_bp, login_required, current_user
+from werkzeug.security import generate_password_hash, check_password_hash
+from functools import wraps
+import re
 import sqlite3
 from datetime import datetime, timezone, timedelta
 
 app = Flask(__name__)
-app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'   # os.urandom(32) в .env
-
-app.permanent_session_lifetime = timedelta(days=30)    # для session.permanent
-
-from auth import auth_bp  # noqa: E402  (после app.secret_key — blueprint его использует)
-app.register_blueprint(auth_bp)
+app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'   # os.urandom(32), хранить в .env
+app.permanent_session_lifetime = timedelta(days=30)
 
 DB_PATH = 'tasks.db'
+USERNAME_RE = re.compile(r'^[A-Za-z0-9_]+$')
+
+
 # ---------- база ----------
 
 def init_db():
@@ -32,7 +33,6 @@ def init_db():
         completed INTEGER DEFAULT 0,
         created_at TEXT
     )''')
-    # миграция старой базы без user_id: добавляем колонку, старые задачи — первому пользователю
     cols = [r[1] for r in c.execute("PRAGMA table_info(tasks)")]
     if 'user_id' not in cols:
         c.execute("ALTER TABLE tasks ADD COLUMN user_id INTEGER DEFAULT 1")
@@ -45,10 +45,7 @@ def get_db():
     conn.row_factory = sqlite3.Row
     return conn
 
-@app.route('/')
-def index():
-    return render_template('index.html')
-    
+
 # ---------- аутентификация ----------
 
 def login_required(f):
@@ -60,22 +57,30 @@ def login_required(f):
     return wrapper
 
 
-@app.route('/api/register', methods=['POST'])
+def current_user():
+    """Возвращает словарь {id, username} или None, если не залогинен."""
+    uid = session.get('user_id')
+    if uid is None:
+        return None
+    conn = get_db()
+    row = conn.execute("SELECT id, username FROM users WHERE id = ?", (uid,)).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+@app.route('/api/auth/register', methods=['POST'])
 def register():
     data = request.get_json() or {}
     username = (data.get('username') or '').strip()
     password = data.get('password') or ''
 
-    if not 3 <= len(username) <= 32:
-        return jsonify({"error": "имя пользователя: от 3 до 32 символов"}), 400
-    if not username.replace('_', '').isalnum():
-        return jsonify({"error": "только буквы, цифры и подчёркивания"}), 400
+    if not 3 <= len(username) <= 32 or not USERNAME_RE.fullmatch(username):
+        return jsonify({"error": "имя: 3–32 символа, буквы/цифры/подчёркивания"}), 400
     if len(password) < 6:
         return jsonify({"error": "пароль минимум 6 символов"}), 400
 
     conn = get_db()
-    exists = conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone()
-    if exists:
+    if conn.execute("SELECT 1 FROM users WHERE username = ?", (username,)).fetchone():
         conn.close()
         return jsonify({"error": "имя занято"}), 409
 
@@ -84,15 +89,18 @@ def register():
         (username, generate_password_hash(password), datetime.now(timezone.utc).isoformat()),
     )
     conn.commit()
-    user_id = conn.execute("SELECT id FROM users WHERE username = ?", (username,)).fetchone()[0]
+    user = conn.execute(
+        "SELECT id, username FROM users WHERE username = ?", (username,)
+    ).fetchone()
     conn.close()
 
     session.clear()
-    session['user_id'] = user_id
-    return jsonify({"id": user_id, "username": username, "message": "registered"}), 201
+    session['user_id'] = user['id']
+    session.permanent = True
+    return jsonify({"user": dict(user), "message": "registered"}), 201
 
 
-@app.route('/api/login', methods=['POST'])
+@app.route('/api/auth/login', methods=['POST'])
 def login():
     data = request.get_json() or {}
     username = (data.get('username') or '').strip()
@@ -102,29 +110,26 @@ def login():
     user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     conn.close()
 
+    # одинаковый ответ для «нет такого» и «неверный пароль» — не раскрываем, кто зарегистрирован
     if user is None or not check_password_hash(user['password_hash'], password):
         return jsonify({"error": "неверное имя или пароль"}), 401
 
     session.clear()
     session['user_id'] = user['id']
-    return jsonify({"id": user['id'], "username": user['username']})
+    session.permanent = True
+    return jsonify({"user": {"id": user['id'], "username": user['username']}})
 
 
-@app.route('/api/logout', methods=['POST'])
+@app.route('/api/auth/logout', methods=['POST'])
 @login_required
 def logout():
     session.clear()
     return jsonify({"message": "logged out"})
 
 
-@app.route('/api/me', methods=['GET'])
+@app.route('/api/auth/me', methods=['GET'])
 def me():
-    if 'user_id' not in session:
-        return jsonify({"user": None}), 200
-    conn = get_db()
-    user = conn.execute("SELECT id, username FROM users WHERE id = ?", (session['user_id'],)).fetchone()
-    conn.close()
-    return jsonify({"user": dict(user) if user else None})
+    return jsonify({"user": current_user()})   # user == null, если не залогинен — это не ошибка
 
 
 # ---------- страницы ----------
@@ -134,7 +139,7 @@ def index():
     return render_template('index.html')
 
 
-# ---------- задачи (всё привязано к текущему пользователю) ----------
+# ---------- задачи ----------
 
 @app.route('/api/tasks', methods=['GET'])
 @login_required
@@ -146,7 +151,7 @@ def get_tasks():
     except ValueError:
         page, per_page = 1, 10
 
-    query = "SELECT * FROM tasks WHERE user_id = ?"          # только свои
+    query = "SELECT * FROM tasks WHERE user_id = ?"
     params = [session['user_id']]
     if status == 'active':
         query += " AND completed = 0"
@@ -166,7 +171,7 @@ def get_tasks():
 @login_required
 def search_tasks():
     q = request.args.get('q', '').strip()
-    status = request.args.get('status', 'all')               # поиск с учётом фильтра статуса
+    status = request.args.get('status', 'all')
     conn = get_db()
     rows = conn.execute(
         "SELECT * FROM tasks WHERE user_id = ? AND title LIKE ?"
@@ -231,8 +236,7 @@ def update_task(task_id):
     conn = get_db()
     c = conn.cursor()
     c.execute(
-        f"UPDATE tasks SET {', '.join(sets)} "
-        "WHERE id = ? AND user_id = ?",                      # чужие задачи не трогаем
+        f"UPDATE tasks SET {', '.join(sets)} WHERE id = ? AND user_id = ?",
         params + [task_id, session['user_id']],
     )
     found = c.rowcount > 0
