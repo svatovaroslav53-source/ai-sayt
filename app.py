@@ -1,14 +1,17 @@
-from flask import Flask, request, jsonify, render_template, session, redirect
-from werkzeug.security import generate_password_hash, check_password_hash
-from functools import wraps
+from flask import Flask, request, jsonify, render_template, session
+from auth import auth_bp, login_required, current_user
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 app = Flask(__name__)
-app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'   # например: os.urandom(32), сохранить в .env
+app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'   # os.urandom(32) в .env
+
+app.permanent_session_lifetime = timedelta(days=30)    # для session.permanent
+
+from auth import auth_bp  # noqa: E402  (после app.secret_key — blueprint его использует)
+app.register_blueprint(auth_bp)
+
 DB_PATH = 'tasks.db'
-
-
 # ---------- база ----------
 
 def init_db():
@@ -42,7 +45,10 @@ def get_db():
     conn.row_factory = sqlite3.Row
     return conn
 
-
+@app.route('/')
+def index():
+    return render_template('index.html')
+    
 # ---------- аутентификация ----------
 
 def login_required(f):
