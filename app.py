@@ -6,13 +6,19 @@ import sqlite3
 from datetime import datetime, timezone, timedelta
 
 app = Flask(__name__)
-app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'   # os.urandom(32), хранить в .env
+app.secret_key = 'REPLACE-WITH-REALLY-RANDOM-SECRET'
 app.permanent_session_lifetime = timedelta(days=30)
 
 DB_PATH = 'tasks.db'
 USERNAME_RE = re.compile(r'^[A-Za-z0-9_]+$')
 
+PROTECTED_PREFIXES = ('/api/tasks', '/api/stats')
 
+
+@app.before_request
+def protect_api():
+    if request.path.startswith(PROTECTED_PREFIXES) and 'user_id' not in session:
+        return jsonify({"error": "unauthorized"}), 401
 # ---------- база ----------
 
 def init_db():
@@ -142,7 +148,6 @@ def index():
 # ---------- задачи ----------
 
 @app.route('/api/tasks', methods=['GET'])
-@login_required
 def get_tasks():
     status = request.args.get('status', 'all')
     try:
@@ -168,7 +173,6 @@ def get_tasks():
 
 
 @app.route('/api/tasks/search', methods=['GET'])
-@login_required
 def search_tasks():
     q = request.args.get('q', '').strip()
     status = request.args.get('status', 'all')
@@ -184,7 +188,6 @@ def search_tasks():
 
 
 @app.route('/api/tasks', methods=['POST'])
-@login_required
 def create_task():
     data = request.get_json() or {}
     title = (data.get('title') or '').strip()
@@ -209,7 +212,6 @@ def create_task():
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['PUT'])
-@login_required
 def update_task(task_id):
     data = request.get_json() or {}
 
@@ -248,7 +250,6 @@ def update_task(task_id):
 
 
 @app.route('/api/tasks/<int:task_id>', methods=['DELETE'])
-@login_required
 def delete_task(task_id):
     conn = get_db()
     c = conn.cursor()
@@ -262,7 +263,6 @@ def delete_task(task_id):
 
 
 @app.route('/api/stats', methods=['GET'])
-@login_required
 def stats():
     uid = session['user_id']
     conn = get_db()
