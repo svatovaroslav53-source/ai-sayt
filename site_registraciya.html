@@ -6,33 +6,62 @@
 <style>
     body { font-family: system-ui, sans-serif; max-width: 820px; margin: 20px auto; padding: 0 16px; }
     .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
-    .task { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #ddd; }
+    .task { display: flex; justify-content: space-between; padding: 8px; border-bottom: 1px solid #ddd; gap: 8px; }
     .task.completed strong { text-decoration: line-through; color: #888; }
-    button { cursor: pointer; }
+    button { cursor: pointer; padding: 6px 10px; }
     #stats { padding: 8px; background: #f4f4f4; margin-bottom: 12px; }
-    .auth { max-width: 340px; margin: 60px auto; display: flex; flex-direction: column; gap: 8px; }
-    .auth input, .toolbar input, select { padding: 6px; }
-    .error { color: #b00; }
-    #userBar { display: flex; justify-content: space-between; align-items: center; }
+
+    .auth { max-width: 360px; margin: 80px auto; display: flex; flex-direction: column; gap: 10px; }
+    .auth h1 { text-align: center; }
+    .auth input { padding: 8px; }
+    .auth button { padding: 8px; }
+    .auth .hint { text-align: center; font-size: 14px; }
+    .auth .hint a { cursor: pointer; }
+    .error { color: #b00; min-height: 18px; font-size: 14px; }
+
+    #userBar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+    #userBar h1 { margin: 0; font-size: 24px; }
+    #userBar .right { display: flex; align-items: center; gap: 10px; }
+
     #taskArea { display: none; }
+    #authArea { display: none; }
 </style>
 </head>
 <body>
 
+<!-- ===== Экран аутентификации ===== -->
 <div id="authArea" class="auth">
-    <h1>Вход</h1>
-    <input id="authUser" placeholder="Имя пользователя" />
-    <input id="authPass" type="password" placeholder="Пароль" />
-    <div id="authError" class="error"></div>
-    <button onclick="doLogin()">Войти</button>
-    <button onclick="doRegister()">Зарегистрироваться</button>
+
+    <div id="loginForm">
+        <h1>Вход</h1>
+        <input id="loginUser" placeholder="Имя пользователя" autocomplete="username" />
+        <input id="loginPass" type="password" placeholder="Пароль" autocomplete="current-password" />
+        <div id="loginError" class="error"></div>
+        <button onclick="doLogin()">Войти</button>
+        <div class="hint">Нет аккаунта? <a onclick="showRegister()">Зарегистрироваться</a></div>
+    </div>
+
+    <div id="registerForm" style="display:none;">
+        <h1>Регистрация</h1>
+        <input id="regUser" placeholder="Имя пользователя (3–32, латиница/цифры/_)" autocomplete="username" />
+        <input id="regPass" type="password" placeholder="Пароль (минимум 6 символов)" autocomplete="new-password" />
+        <input id="regPass2" type="password" placeholder="Повторите пароль" autocomplete="new-password" />
+        <div id="regError" class="error"></div>
+        <button onclick="doRegister()">Создать аккаунт</button>
+        <div class="hint">Уже есть аккаунт? <a onclick="showLogin()">Войти</a></div>
+    </div>
+
 </div>
 
+<!-- ===== Экран задач ===== -->
 <div id="taskArea">
+
     <div id="userBar">
         <h1>Менеджер задач</h1>
-        <span id="whoami"></span>
-        <button onclick="doLogout()">Выйти</button>
+        <div class="right">
+            <span id="whoami"></span>
+            <button onclick="doLogout()">Выйти</button>
+        </div>
     </div>
 
     <div id="stats">Загрузка...</div>
@@ -53,6 +82,7 @@
     </div>
 
     <ul id="taskList" style="list-style:none; padding:0;"></ul>
+
 </div>
 
 <script>
@@ -60,49 +90,96 @@ async function api(url, options = {}) {
     const res = await fetch(url, options);
     let body = null;
     try { body = await res.json(); } catch (e) {}
+    if (res.status === 401 && !url.startsWith('/api/auth/')) {
+        // сессия истекла — возвращаем на экран входа
+        showAuth();
+        throw { status: 401, body };
+    }
     if (!res.ok) throw { status: res.status, body };
     return body;
 }
 
-// --- аутентификация ---
-
-async function doLogin() { await submitAuth('/api/login'); }
-async function doRegister() { await submitAuth('/api/register'); }
-
-async function submitAuth(url) {
-    try {
-        await api(url, {
-            method: 'POST',
-            headers: {'Content-Type': 'application/json'},
-            body: JSON.stringify({
-                username: document.getElementById('authUser').value,
-                password: document.getElementById('authPass').value,
-            }),
-        });
-        document.getElementById('authError').textContent = '';
-        showApp();
-    } catch (e) {
-        document.getElementById('authError').textContent = e.body?.error || 'Ошибка';
-    }
-}
-
-async function doLogout() {
-    await api('/api/logout', { method: 'POST' });
-    showAuth();
-}
-
-// --- отображение ---
+// ---------- переключение экранов ----------
 
 function showAuth() {
     document.getElementById('authArea').style.display = 'flex';
     document.getElementById('taskArea').style.display = 'none';
+    showLogin();
+    // подстраховка: при выходе на экран входа очищаем данные прошлого пользователя
+    document.getElementById('taskList').innerHTML = '';
+    document.getElementById('stats').textContent = 'Загрузка...';
 }
 
-function showApp() {
+function showApp(username) {
     document.getElementById('authArea').style.display = 'none';
     document.getElementById('taskArea').style.display = 'block';
-    loadStats(); loadTasks();
+    document.getElementById('whoami').textContent = username;
+    loadTasks(); loadStats();
 }
+
+function showLogin() {
+    document.getElementById('loginForm').style.display = 'flex';
+    document.getElementById('registerForm').style.display = 'none';
+    document.getElementById('loginError').textContent = '';
+}
+
+function showRegister() {
+    document.getElementById('loginForm').style.display = 'none';
+    document.getElementById('registerForm').style.display = 'flex';
+    document.getElementById('regError').textContent = '';
+}
+
+// ---------- аутентификация ----------
+
+async function doLogin() {
+    try {
+        const r = await api('/api/auth/login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                username: document.getElementById('loginUser').value,
+                password: document.getElementById('loginPass').value,
+            }),
+        });
+        showApp(r.user.username);
+    } catch (e) {
+        document.getElementById('loginError').textContent = e.body?.error || 'Ошибка входа';
+    }
+}
+
+async function doRegister() {
+    const pass = document.getElementById('regPass').value;
+    const pass2 = document.getElementById('regPass2').value;
+    const err = document.getElementById('regError');
+
+    if (pass !== pass2) {          // проверка совпадения — на клиенте, правила длины на сервере
+        err.textContent = 'Пароли не совпадают';
+        return;
+    }
+    try {
+        const r = await api('/api/auth/register', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({
+                username: document.getElementById('regUser').value,
+                password: pass,
+            }),
+        });
+        showApp(r.user.username);
+    } catch (e) {
+        err.textContent = e.body?.error || 'Ошибка регистрации';
+    }
+}
+
+async function doLogout() {
+    try {
+        await api('/api/auth/logout', { method: 'POST' });
+    } finally {
+        showAuth();
+    }
+}
+
+// ---------- рендер задач ----------
 
 function render(tasks) {
     const list = document.getElementById('taskList');
@@ -113,8 +190,8 @@ function render(tasks) {
 
         const info = document.createElement('div');
         const strong = document.createElement('strong');
-        strong.textContent = t.title;                      // XSS-safe
-        info.append(strong, ' — ' + (t.description ?? ''));
+        strong.textContent = t.title;                     // XSS-safe: текст, а не HTML
+        info.append(strong, t.description ? ' — ' + t.description : '');
 
         const actions = document.createElement('div');
         const toggleBtn = document.createElement('button');
@@ -130,7 +207,7 @@ function render(tasks) {
     }
 }
 
-// --- задачи ---
+// ---------- операции с задачами ----------
 
 async function loadTasks() {
     const status = document.getElementById('status').value;
@@ -145,16 +222,20 @@ async function searchTasks() {
 }
 
 async function addTask() {
-    const title = document.getElementById('newTitle').value;
-    const description = document.getElementById('newDesc').value;
-    await api('/api/tasks', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({title, description})
-    });
-    document.getElementById('newTitle').value = '';
-    document.getElementById('newDesc').value  = '';
-    loadTasks(); loadStats();
+    const titleEl = document.getElementById('newTitle');
+    const descEl = document.getElementById('newDesc');
+    try {
+        await api('/api/tasks', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({title: titleEl.value, description: descEl.value})
+        });
+        titleEl.value = '';
+        descEl.value = '';
+        loadTasks(); loadStats();
+    } catch (e) {
+        alert(e.body?.error || 'Не удалось добавить задачу');
+    }
 }
 
 async function toggle(id, completed) {
@@ -177,14 +258,14 @@ async function loadStats() {
         `Всего: ${s.total} | Завершено: ${s.completed} | Активных: ${s.active} | Прогресс: ${s.rate}%`;
 }
 
-// --- точка входа ---
+// ---------- точка входа ----------
 
 (async () => {
-    const { user } = await api('/api/me');
-    if (user) {
-        document.getElementById('whoami').textContent = user.username;
-        showApp();
-    } else {
+    try {
+        const { user } = await api('/api/auth/me');
+        if (user) showApp(user.username);
+        else showAuth();
+    } catch (e) {
         showAuth();
     }
 })();
